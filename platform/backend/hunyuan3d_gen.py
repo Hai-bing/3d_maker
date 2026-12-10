@@ -10,13 +10,37 @@ Outputs a GLB file. Prints the output path on stdout on success.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import sys
 import time
 from pathlib import Path
 
+# Arrow's native DLL can crash when first loaded deep inside Transformers on
+# Windows. Load this optional dependency on the main thread before Torch.
+if sys.platform == "win32" and importlib.util.find_spec("pyarrow") is not None:
+    import pyarrow  # noqa: F401
+
 import torch
 from PIL import Image
+
+
+def resolve_model_path(model: str, use_safetensors: bool) -> str:
+    """Use complete cached shape weights before attempting a Hub connection."""
+    if Path(model).is_dir():
+        return model
+    from huggingface_hub import snapshot_download
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    try:
+        cached = Path(snapshot_download(model, local_files_only=True))
+    except LocalEntryNotFoundError:
+        return model
+    folder = cached / "hunyuan3d-dit-v2-mini"
+    extension = "safetensors" if use_safetensors else "ckpt"
+    if (folder / "config.yaml").is_file() and (folder / f"model.fp16.{extension}").is_file():
+        return str(cached)
+    return model
 
 
 def main():
@@ -27,7 +51,8 @@ def main():
     parser.add_argument("--steps", type=int, default=30, help="Inference steps (default 30)")
     parser.add_argument("--octree-resolution", type=int, default=256, help="Mesh resolution (default 256)")
     parser.add_argument("--model", type=str, default="tencent/Hunyuan3D-2mini", help="Model path or HuggingFace ID")
-    parser.add_argument("--use-safetensors", action="store_true", help="Use .safetensors weights (default: .ckpt)")
+    parser.add_argument("--use-safetensors", action=argparse.BooleanOptionalAction, default=True,
+                        help="Use memory-mapped .safetensors weights (default: enabled)")
     args = parser.parse_args()
 
     input_path = Path(args.input)
@@ -54,10 +79,20 @@ def main():
     from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline
 
     print(f"[hunyuan3d] loading shape model...", file=sys.stderr)
-    pipeline = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(
-        args.model,
-        subfolder='hunyuan3d-dit-v2-mini',
-        use_safetensors=args.use_safetensors)
+    # The upstream loader constructs FP32 parameters before casting them. On an
+    # 8GB GPU / 16GB RAM machine this doubles peak host memory unnecessarily.
+    previous_dtype = torch.get_default_dtype()
+    try:
+        if device == "cuda":
+            torch.set_default_dtype(torch.float16)
+        pipeline = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(
+            resolve_model_path(args.model, args.use_safetensors),
+            subfolder='hunyuan3d-dit-v2-mini',
+            device=device,
+            dtype=torch.float16 if device == "cuda" else torch.float32,
+            use_safetensors=args.use_safetensors)
+    finally:
+        torch.set_default_dtype(previous_dtype)
     print(f"[hunyuan3d] shape model loaded ({time.time() - t0:.1f}s)", file=sys.stderr)
 
     t0 = time.time()

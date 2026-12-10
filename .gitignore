@@ -16,6 +16,8 @@ seed3D_env/
 venv/
 .venv/
 env/
+# 本地运行环境、服务日志与临时工作目录
+work/
 
 # ── 生成产物（模型 / 图片输出）───────────────────────────
 platform/backend/static/generated/

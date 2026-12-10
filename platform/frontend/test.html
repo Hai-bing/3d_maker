@@ -47,6 +47,7 @@
   <script>
     const API_BASE = '';
     let generatedImageUrl = '', userPrompt = '', currentModel;
+    let generationVersion = 0;
     let scene, camera, renderer, controls;
     const $ = id => document.getElementById(id);
     const setStatus = text => $('status-bar').textContent = text;
@@ -67,23 +68,47 @@
       (function animate(){ requestAnimationFrame(animate); controls.update(); if (currentModel === mesh) mesh.rotation.y += .005; renderer.render(scene,camera); })();
     }
     function disposeObject(obj) { obj.traverse?.(node => { if (node.isMesh) { node.geometry?.dispose(); const mats = Array.isArray(node.material) ? node.material : [node.material]; mats.forEach(m => { m?.map?.dispose(); m?.dispose(); }); } }); }
+    function invalidateResults() {
+      generationVersion++;
+      generatedImageUrl = ''; userPrompt = '';
+      const img = $('generated-image'); img.onload = null; img.onerror = null; img.removeAttribute('src'); img.classList.add('hidden');
+      for (const id of ['generate-3d-btn', 'download-model', 'download-stl']) { $(id).classList.add('hidden'); $(id).removeAttribute('href'); }
+      if (currentModel && scene) { scene.remove(currentModel); disposeObject(currentModel); currentModel = null; }
+      setLoading('image-loading', false); setLoading('model-loading', false);
+      $('generate-btn').disabled = false; $('generate-3d-btn').disabled = false;
+    }
     function normalizeMaterial(obj) { obj.traverse?.(node => { if (node.isMesh && node.material) { const mats = Array.isArray(node.material) ? node.material : [node.material]; mats.forEach(m => { m.roughness = 0.85; m.metalness = 0.05; if (!m.map) { m.vertexColors = false; m.color.set(0xd5d9de); } m.needsUpdate = true; }); } }); }
-    function loadModel(url, stlUrl) {
-      const isObj = /\.obj(?:\?|$)/i.test(url); const loader = isObj ? new THREE.OBJLoader() : new THREE.GLTFLoader(); loader.load(url, loaded => { if (currentModel) { scene.remove(currentModel); disposeObject(currentModel); } currentModel = isObj ? loaded : loaded.scene;
+    function loadModel(url, stlUrl, version = generationVersion) {
+      const isObj = /\.obj(?:\?|$)/i.test(url); const loader = isObj ? new THREE.OBJLoader() : new THREE.GLTFLoader(); loader.load(url, loaded => { if (version !== generationVersion) { disposeObject(isObj ? loaded : loaded.scene); return; } if (currentModel) { scene.remove(currentModel); disposeObject(currentModel); } currentModel = isObj ? loaded : loaded.scene;
         normalizeMaterial(currentModel);
         const box = new THREE.Box3().setFromObject(currentModel), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3()); const max = Math.max(size.x,size.y,size.z) || 1;
         currentModel.position.sub(center); currentModel.scale.setScalar(2.4 / max); scene.add(currentModel); $('download-model').href = url; $('download-model').classList.remove('hidden'); if (stlUrl) { $('download-stl').href = stlUrl; $('download-stl').classList.remove('hidden'); } setLoading('model-loading', false); setStatus('3D 模型生成并加载完成');
-      }, undefined, err => { setLoading('model-loading', false); setStatus(`模型加载失败：${err.message || err}`); });
+      }, undefined, err => { if (version !== generationVersion) return; setLoading('model-loading', false); setStatus(`模型加载失败：${err.message || err}`); });
     }
     async function generateImage() {
-      const subject = $('subject-input').value.trim(); const adjective = $('adjective-input').value.trim(); if (!subject) return setStatus('请输入主体（物体）描述'); userPrompt = [subject, adjective].filter(Boolean).join('，'); $('generate-btn').disabled = true; setLoading('image-loading', true); setStatus('正在生成图片…');
-      try { const res = await fetch(`${API_BASE}/api/generate-image`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subject, adjective})}); const data = await res.json(); if (!res.ok) throw new Error(data.error || '请求失败'); generatedImageUrl = data.url; const img = $('generated-image'); img.onload = () => { img.classList.remove('hidden'); setLoading('image-loading', false); $('generate-3d-btn').classList.remove('hidden'); setStatus('图片生成完成，可以继续生成 3D 模型'); }; img.onerror = () => { setLoading('image-loading', false); setStatus('图片地址无法加载'); }; img.src = generatedImageUrl; } catch (e) { setLoading('image-loading', false); setStatus(`图片生成失败：${e.message}`); } finally { $('generate-btn').disabled = false; }
+      if ($('generate-btn').disabled) return;
+      const subject = $('subject-input').value.trim(); const adjective = $('adjective-input').value.trim(); if (!subject) return setStatus('请输入主体（物体）描述');
+      invalidateResults(); const version = generationVersion; const prompt = [subject, adjective].filter(Boolean).join('，');
+      $('generate-btn').disabled = true; setLoading('image-loading', true); setStatus('正在生成图片…');
+      try {
+        const res = await fetch(`${API_BASE}/api/generate-image`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subject, adjective})});
+        const data = await res.json(); if (version !== generationVersion) return;
+        if (!res.ok) throw new Error(data.error || '请求失败');
+        const img = $('generated-image');
+        img.onload = () => { if (version !== generationVersion) return; generatedImageUrl = data.url; userPrompt = prompt; img.classList.remove('hidden'); setLoading('image-loading', false); $('generate-3d-btn').classList.remove('hidden'); setStatus(`图片生成完成（主体：${data.english_subject || subject}），可以继续生成 3D 模型`); };
+        img.onerror = () => { if (version !== generationVersion) return; setLoading('image-loading', false); setStatus('图片地址无法加载，请重新生成'); };
+        img.src = data.url;
+      } catch (e) { if (version !== generationVersion) return; setLoading('image-loading', false); setStatus(e.message.startsWith('图片生成失败') ? e.message : `图片生成失败：${e.message}`); }
+      finally { if (version === generationVersion) $('generate-btn').disabled = false; }
     }
     async function generate3D() {
-      if (!generatedImageUrl) return setStatus('请先生成图片'); $('generate-3d-btn').disabled = true; setLoading('model-loading', true); setStatus('正在本地生成 3D 模型…');
-      try { const res = await fetch(`${API_BASE}/api/generate-3d`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:userPrompt,image_url:generatedImageUrl})}); const data = await res.json(); if (!res.ok) throw new Error(data.error || '请求失败'); loadModel(data.model_url, data.stl_url); } catch (e) { setLoading('model-loading', false); setStatus(`3D 生成失败：${e.message}`); } finally { $('generate-3d-btn').disabled = false; }
+      if (!generatedImageUrl) return setStatus('请先生成图片'); if ($('generate-3d-btn').disabled) return;
+      const version = generationVersion;
+      $('generate-3d-btn').disabled = true; setLoading('model-loading', true); setStatus('正在本地生成 3D 模型…');
+      try { const res = await fetch(`${API_BASE}/api/generate-3d`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:userPrompt,image_url:generatedImageUrl})}); const data = await res.json(); if (version !== generationVersion) return; if (!res.ok) throw new Error(data.error || '请求失败'); loadModel(data.model_url, data.stl_url, version); } catch (e) { if (version !== generationVersion) return; setLoading('model-loading', false); setStatus(`3D 生成失败：${e.message}`); } finally { if (version === generationVersion) $('generate-3d-btn').disabled = false; }
     }
     $('generate-btn').addEventListener('click', generateImage); $('generate-3d-btn').addEventListener('click', generate3D); ['subject-input', 'adjective-input'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') generateImage(); }));
+    ['subject-input', 'adjective-input'].forEach(id => $(id).addEventListener('input', () => { invalidateResults(); setStatus('输入已修改，请生成新图片'); }));
     addEventListener('resize', () => { if (!renderer) return; const c=$('model-canvas'); camera.aspect=c.clientWidth/c.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(c.clientWidth,c.clientHeight,false); });
     addEventListener('load', initScene);
   </script>

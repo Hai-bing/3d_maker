@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
+import json
 import os
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -16,12 +18,13 @@ import httpx
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
+from comfy_service import ensure_comfyui
 
 
 BASE_DIR = Path(__file__).resolve().parent
-GENERATED_DIR = BASE_DIR / "static" / "generated"
-GENERATED_DIR.mkdir(parents=True, exist_ok=True)
 load_dotenv(BASE_DIR / ".env")
+GENERATED_DIR = Path(os.getenv("GENERATED_DIR", str(BASE_DIR / "static" / "generated")))
+GENERATED_DIR.mkdir(parents=True, exist_ok=True)
 
 app = Flask(__name__, static_folder=str(BASE_DIR / "static"), static_url_path="/static")
 CORS(app, resources={r"/api/*": {"origins": os.getenv("FRONTEND_ORIGIN", "*")}})
@@ -90,13 +93,13 @@ def _translate_to_english(text: str) -> str:
 
 # ── ComfyUI 工作流 ──────────────────────────────────────────
 
-def _comfy_workflow(subject: str, adjective: str, seed: int) -> dict[str, dict[str, Any]]:
+def _comfy_workflow(subject: str, adjective: str, seed: int, *, english_subject: str | None = None) -> dict[str, dict[str, Any]]:
     """SDXL txt2img workflow — 主体高权重 (1.4)、形容词低权重 (1.1)，减少语义误判。
 
     主体与修饰分开喂给 CLIP，模型先锁定「物体是什么」，再叠加「长什么样」，
     避免一整句话被整体打包导致主体不突出或形容词被误读为额外物体。
     """
-    subject_en = _translate_to_english(subject)
+    subject_en = english_subject if english_subject is not None else _translate_to_english(subject)
     subject_part = f"({subject_en}:1.4)"
 
     adjective_en = _translate_to_english(adjective).strip() if adjective else ""
@@ -114,8 +117,7 @@ def _comfy_workflow(subject: str, adjective: str, seed: int) -> dict[str, dict[s
     positive = (
         subject_part + adjective_part + ", "
         "professional photograph, centered, full view, "
-        "clean background, high detail, "
-        f"uid:{seed}"   # 防止 ComfyUI 缓存复用（每次 seed 不同，hash 不同）
+        "clean background, high detail"
     )
     # 拟人/角色请求：保留通用质量负向词，但移除压制人物的词（people/faces/hands/fingers）
     if is_character:
@@ -145,7 +147,7 @@ def _comfy_workflow(subject: str, adjective: str, seed: int) -> dict[str, dict[s
 
 def _wait_for_comfy_image(prompt_id: str) -> tuple[str, str, str]:
     deadline = time.monotonic() + COMFYUI_TIMEOUT
-    with httpx.Client(timeout=30) as client:
+    with httpx.Client(timeout=30, trust_env=False) as client:
         while time.monotonic() < deadline:
             response = client.get(f"{COMFYUI_URL}/history/{prompt_id}")
             response.raise_for_status()
@@ -173,7 +175,7 @@ def index():
 def health():
     comfy_ok = False
     try:
-        comfy_ok = httpx.get(f"{COMFYUI_URL}/system_stats", timeout=3).is_success
+        comfy_ok = httpx.get(f"{COMFYUI_URL}/system_stats", timeout=3, trust_env=False).is_success
     except Exception:
         pass
     return jsonify({
@@ -184,6 +186,52 @@ def health():
         "3d_backend": "hunyuan3d",
         "hunyuan3d_model": HUNYUAN3D_MODEL,
     })
+
+
+def _dated_output_dir() -> Path:
+    day = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
+    output_dir = GENERATED_DIR / day
+    output_dir.mkdir(parents=True, exist_ok=True)
+    return output_dir
+
+
+def _subject_output_dir(subject: str, *, english: str | None = None) -> Path:
+    english = (english if english is not None else _translate_to_english(subject)).lower()
+    name = re.sub(r"[^a-z0-9]+", "-", english).strip("-")[:100].rstrip("-")
+    if not name:
+        raise ValueError("主体英文名称无效，请换一个主体描述")
+    # Windows reserves these names even when used as directory names.
+    if name in {"con", "prn", "aux", "nul", *{f"com{i}" for i in range(1, 10)}, *{f"lpt{i}" for i in range(1, 10)}}:
+        name = f"subject-{name}"
+    output_dir = _dated_output_dir() / name
+    output_dir.mkdir(parents=True, exist_ok=True)
+    return output_dir
+
+
+def _generated_url(path: Path) -> str:
+    return f"/static/generated/{path.relative_to(GENERATED_DIR).as_posix()}"
+
+
+def _find_generated_file(filename: str) -> Path:
+    """Resolve dated URLs and original flat URLs without leaving storage."""
+    for root in (GENERATED_DIR, BASE_DIR / "static" / "generated"):
+        candidate = (root / filename).resolve()
+        if not candidate.is_relative_to(root.resolve()):
+            continue
+        if candidate.is_file():
+            return candidate
+        if Path(filename).name == filename:
+            for folder in sorted(root.glob("????-??-??"), reverse=True):
+                archived = folder / filename
+                if archived.is_file():
+                    return archived
+    return GENERATED_DIR / "__missing_generated_file__"
+
+
+@app.get("/static/generated/<path:filename>")
+def generated_file(filename: str):
+    path = _find_generated_file(filename)
+    return send_from_directory(path.parent, path.name)
 
 
 @app.post("/api/generate-image")
@@ -197,28 +245,41 @@ def generate_image():
     if not subject:
         return _error("请输入主体（物体）描述")
     try:
+        ensure_comfyui(COMFYUI_URL)
+    except (RuntimeError, OSError) as exc:
+        app.logger.exception("ComfyUI startup failed")
+        return _error(str(exc), 503)
+    try:
+        subject_en = _translate_to_english(subject)
+        output_dir = _subject_output_dir(subject, english=subject_en)
         client_id = str(uuid.uuid4())
         payload = {
-            "prompt": _comfy_workflow(subject, adjective, int(time.time() * 1000) % 2**32),
+            "prompt": _comfy_workflow(subject, adjective, uuid.uuid4().int % 2**32, english_subject=subject_en),
             "client_id": client_id,
         }
-        with httpx.Client(timeout=30) as client:
+        with httpx.Client(timeout=30, trust_env=False) as client:
             response = client.post(f"{COMFYUI_URL}/prompt", json=payload)
             response.raise_for_status()
             prompt_id = response.json().get("prompt_id")
         if not prompt_id:
             return _error("ComfyUI 未返回任务 ID", 502)
         filename, subfolder, image_type = _wait_for_comfy_image(prompt_id)
-        with httpx.Client(timeout=60) as client:
+        with httpx.Client(timeout=60, trust_env=False) as client:
             image_response = client.get(
                 f"{COMFYUI_URL}/view",
                 params={"filename": filename, "subfolder": subfolder, "type": image_type},
             )
             image_response.raise_for_status()
         output_name = f"{uuid.uuid4().hex}.png"
-        (GENERATED_DIR / output_name).write_bytes(image_response.content)
-        return jsonify({"success": True, "url": f"/static/generated/{output_name}"})
-    except TimeoutError as exc:
+        (output_dir / output_name).write_bytes(image_response.content)
+        (output_dir / output_name).with_suffix('.json').write_text(json.dumps({
+            "subject": subject, "adjective": adjective, "english_subject": subject_en,
+            "prompt_id": prompt_id, "workflow": payload["prompt"],
+        }, ensure_ascii=False, indent=2), encoding="utf-8")
+        return jsonify({"success": True, "url": _generated_url(output_dir / output_name), "english_subject": subject_en})
+    except httpx.ConnectError:
+        return _error("图片服务连接中断，请重新生成；如持续失败，请检查 work/comfyui-service.log", 503)
+    except (TimeoutError, httpx.TimeoutException) as exc:
         return _error(str(exc), 504)
     except Exception as exc:
         app.logger.exception("ComfyUI image generation failed")
@@ -237,7 +298,10 @@ def generate_3d():
         return _error("请先生成图片")
 
     # 从本地 URL 提取文件路径
-    if image_url.startswith("/static/"):
+    if image_url.startswith("/static/generated/"):
+        filename = image_url.removeprefix("/static/generated/")
+        image_path = _find_generated_file(filename)
+    elif image_url.startswith("/static/"):
         image_path = BASE_DIR / image_url.lstrip("/")
     elif image_url.startswith("http"):
         return _error("3D 生成仅支持本地图片路径")
@@ -253,8 +317,17 @@ def generate_3d():
         return _error("Hunyuan3D 脚本未找到", 500)
 
     try:
-        output_name = f"{uuid.uuid4().hex}.glb"
-        output_path = GENERATED_DIR / output_name
+        # Keep the source date/subject and filename, including across midnight.
+        # Legacy images outside the configured output root are copied forward.
+        if image_path.resolve().is_relative_to(GENERATED_DIR.resolve()):
+            output_dir = image_path.parent
+        else:
+            output_dir = _subject_output_dir(prompt)
+            dest_image = output_dir / image_path.name
+            shutil.copy2(image_path, dest_image)
+            image_path = dest_image
+        output_name = image_path.with_suffix('.glb').name
+        output_path = output_dir / output_name
 
         cmd = [
             HUNYUAN3D_PYTHON, str(script_path),
@@ -281,12 +354,20 @@ def generate_3d():
         result = subprocess.run(
             cmd,
             capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
+            env={**os.environ, "PYTHONFAULTHANDLER": "1", "PYTHONIOENCODING": "utf-8"},
             timeout=HUNYUAN3D_TIMEOUT,
             cwd=str(BASE_DIR),
         )
 
         if result.returncode != 0:
             app.logger.error("Hunyuan3D stderr: %s", result.stderr)
+            exit_code = result.returncode & 0xFFFFFFFF
+            if exit_code >= 0x80000000:
+                return _error(
+                    f"Hunyuan3D 进程异常退出（0x{exit_code:08X}），"
+                    "请检查内存和推理环境；完整诊断见后端日志", 502,
+                )
             return _error(f"Hunyuan3D 生成失败：{result.stderr.strip().split(chr(10))[-1]}", 502)
 
         # 脚本成功时会 print 输出路径到 stdout
@@ -300,15 +381,18 @@ def generate_3d():
 
         # 确保前端能访问，复制到 generated 目录
         actual_path = Path(actual_output)
-        if actual_path.parent != GENERATED_DIR:
-            dest = GENERATED_DIR / actual_path.name
+        if actual_path.parent != output_dir:
+            dest = output_dir / actual_path.name
             shutil.copy2(actual_path, dest)
+            source_stl = actual_path.with_suffix('.stl')
+            if source_stl.is_file():
+                shutil.copy2(source_stl, dest.with_suffix('.stl'))
             actual_path = dest
 
-        model_url = f"/static/generated/{actual_path.name}"
+        model_url = _generated_url(actual_path)
         # 3D 生成脚本会同时输出同名 .stl（纯几何，供 3D 打印）
         stl_path = actual_path.with_suffix('.stl')
-        stl_url = f"/static/generated/{stl_path.name}" if stl_path.is_file() else None
+        stl_url = _generated_url(stl_path) if stl_path.is_file() else None
         return jsonify({
             "success": True,
             "model_url": model_url,

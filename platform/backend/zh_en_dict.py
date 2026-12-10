@@ -66,6 +66,10 @@ DICT = {
     "筷子": "chopsticks",
 
     # ── 电子产品 ──
+    "手机支架": "smartphone stand",
+    "手机架": "smartphone stand",
+    "平板支架": "tablet stand",
+    "机械臂": "robotic arm",
     "手机": "smartphone",
     "电脑": "computer",
     "笔记本电脑": "laptop",
@@ -194,6 +198,9 @@ DICT = {
     "可爱": "cute",
     "简约": "minimalist",
     "现代": "modern",
+    "极简": "minimalist",
+    "镂空": "hollow",
+    "蜂窝结构": "honeycomb structure",
     "复古": "vintage",
     "古典": "classical",
     "奢华": "luxurious",

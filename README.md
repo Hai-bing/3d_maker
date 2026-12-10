@@ -2,7 +2,7 @@
 
 这是一个"文字生成 2D 图片，再由图片生成 3D 模型"的 Flask + Three.js 工程。
 
-当前图片生成使用本地 ComfyUI + SDXL，3D 生成使用本地 TripoSR。
+当前图片生成使用本地 ComfyUI + SDXL，3D 生成使用本地 Hunyuan3D 2.0。
 
 ## 1. 安装 ComfyUI 和 SDXL
 
@@ -31,11 +31,13 @@ COMFYUI_URL=http://127.0.0.1:8188
 COMFYUI_CHECKPOINT=sd_xl_base_1.0.safetensors
 COMFYUI_WIDTH=1024
 COMFYUI_HEIGHT=1024
-TRIPOSR_DEVICE=cuda
-TRIPOSR_MC_RESOLUTION=256
+HUNYUAN3D_MODEL=tencent/Hunyuan3D-2mini
+HUNYUAN3D_STEPS=30
+HUNYUAN3D_TEX=true
+HUNYUAN3D_OCTREE_RES=256
 ```
 
-TripoSR 模型首次运行时会自动从 HuggingFace 下载权重（`stabilityai/TripoSR`），也可配置本地路径。
+Hunyuan3D 模型首次运行时会自动从 HuggingFace 下载权重（`tencent/Hunyuan3D-2mini`），也可配置本地路径。
 
 ## 3. 安装 Python 依赖并启动
 
@@ -55,9 +57,9 @@ http://localhost:5000/
 
 ## 4. 接口
 
-- `GET /api/health`：检查 Flask、ComfyUI 和 TripoSR 状态。
+- `GET /api/health`：检查 Flask、ComfyUI 和 Hunyuan3D 状态。
 - `POST /api/generate-image`：提交文字，后端调用 ComfyUI SDXL 并返回本地图片 URL。
-- `POST /api/generate-3d`：提交图片 URL，后端调用本地 TripoSR 推理并返回 OBJ 模型文件。
+- `POST /api/generate-3d`：提交图片 URL，后端调用本地 Hunyuan3D 2.0 推理并返回 GLB 模型文件（同时导出 STL 供 3D 打印）。
 
 ## 5. 当前图片工作流
 
@@ -76,17 +78,19 @@ KSampler → VAEDecode → SaveImage
 
 ## 6. 当前 3D 工作流
 
-后端使用本地 TripoSR 进行单图 3D 重建：
+后端使用本地 Hunyuan3D 2.0 进行单图 3D 重建：
 
 ```text
-输入图片 → rembg 去背景 → resize_foreground 调整
+输入图片 → rembg 去背景
     ↓
-TripoSR 前向推理 → Marching Cubes 提取 Mesh
+Hunyuan3D DiT Flow Matching → 形状生成
     ↓
-导出 OBJ → 返回本地文件 URL
+Hunyuan3D Paint Pipeline → 纹理贴图（可选）
+    ↓
+导出 GLB + STL → 返回本地文件 URL
 ```
 
-模型默认使用 `stabilityai/TripoSR`，在 CUDA GPU 上推理，通常几秒到十几秒即可完成。
+模型默认使用 `tencent/Hunyuan3D-2mini`（适合 8GB 显存），在 CUDA GPU 上推理。生成前会自动释放 ComfyUI 显存以避免 OOM。
 
 ## 7. 本地翻译模型（离线中译英）
 
