@@ -6,7 +6,7 @@ import httpx
 from flask import Flask, current_app, request, send_from_directory
 from flask_cors import CORS
 
-from . import comfy_service, config, images, models, storage
+from . import comfyui_service, config, images, models, storage
 
 _gpu = Lock()
 
@@ -31,7 +31,7 @@ def status(ready):
 
 def start_backend():
     try:
-        comfy_service.ensure_comfyui(config.COMFYUI_URL)
+        comfyui_service.ensure_comfyui(config.COMFYUI_URL)
     except (RuntimeError, OSError) as exc:
         return error(str(exc), 503)
     return status(True)
@@ -65,11 +65,11 @@ def create_app():
 
     @app.get("/")
     def index():
-        return send_from_directory(config.FRONTEND, "test.html")
+        return send_from_directory(config.FRONTEND, "index.html")
 
     @app.get("/api/health")
     def health():
-        return status(comfy_service.is_ready(config.COMFYUI_URL))
+        return status(comfyui_service.is_ready(config.COMFYUI_URL))
 
     app.add_url_rule("/api/start-backend", view_func=start_backend, methods=["POST"])
 

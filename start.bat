@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-set "PYTHON=platform\seed3D_env\Scripts\python.exe"
+set "PYTHON=platform\.venv\Scripts\python.exe"
 if not exist "%PYTHON%" (
     echo Missing Python environment. See README.md.
     pause

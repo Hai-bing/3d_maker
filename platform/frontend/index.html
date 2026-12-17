@@ -1470,7 +1470,7 @@
         if (finalHealth.flaskOk) {
           setStatus('Flask 已启动，但 ComfyUI 启动超时，请检查 work/comfyui-service.log');
         } else {
-          setStatus('未检测到后端响应：请允许浏览器打开 3D Maker 启动器，或先运行根目录 register_launcher.bat / start.bat');
+          setStatus('未检测到后端响应：请允许浏览器打开 3D Maker 启动器，或先运行根目录 register_protocol.bat / start.bat');
         }
       } catch (e) {
         await checkBackendHealth();

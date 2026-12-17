@@ -6,18 +6,18 @@
 
 ## 项目结构
 
-- `start.bat` 启动本机服务并打开页面。可选的 `register_launcher.bat` 注册当前用户的 `maker3d://start` 协议，供直接打开 HTML 时唤起服务。
-- `platform/frontend/test.html` 保留单文件界面、Three.js 预览和模型下载。
+- `start.bat` 启动本机服务并打开页面。可选的 `register_protocol.bat` 注册当前用户的 `maker3d://start` 协议，供直接打开 HTML 时唤起服务。
+- `platform/frontend/index.html` 保留单文件界面、Three.js 预览和模型下载。
 - `platform/backend/app.py` 是 Flask 入口。`launch_backend.py` 管理后台启动，日志位于根目录 `work/`。
 - `platform/backend/maker/` 中，`api.py` 处理请求和单进程 GPU 排队，`config.py` 读取配置，`storage.py` 管理生成文件和旧链接。
-- `workflow.py` 构建 SDXL 节点图，`images.py` 提交和轮询任务，`comfy_service.py` 负责本地服务就绪检查。
-- `models.py` 释放显存并调度独立的 `hunyuan3d_gen.py` 进程。按北京时间日期、英文主体归档 PNG、工作流 JSON、GLB 和 STL。
-- `docs/history/` 保存历史变更。环境、权重和用户输出不随 Git 分发。
+- `workflow.py` 构建 SDXL 节点图，`images.py` 提交和轮询任务，`comfyui_service.py` 负责本地服务就绪检查。
+- `models.py` 释放显存并调度独立的 `hunyuan3d_worker.py` 进程。按北京时间日期、英文主体归档 PNG、工作流 JSON、GLB 和 STL。
+- `platform/.venv/` 是启动器使用的 Python 环境。环境、权重和用户输出不随 Git 分发。
 
 从根目录运行离线接口测试（模拟推理服务）：
 
 ```powershell
-platform\seed3D_env\Scripts\python.exe -m unittest discover -s platform/backend/tests -t platform/backend -v
+platform\.venv\Scripts\python.exe -m unittest discover -s platform/backend/tests -t platform/backend -v
 ```
 
 ## 1. 安装 ComfyUI 和 SDXL
@@ -63,10 +63,10 @@ ComfyUI 和混元推理各自使用独立环境。将 `COMFYUI_DIR`、`COMFYUI_P
 
 ```powershell
 cd platform
-py -3.10 -m venv seed3D_env
-seed3D_env\Scripts\python.exe -m pip install -r backend\requirements.txt
+py -3.10 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 cd backend
-..\seed3D_env\Scripts\python.exe app.py
+..\.venv\Scripts\python.exe app.py
 ```
 
 浏览器打开：
@@ -135,7 +135,7 @@ done
 
 ```bash
 cd platform/backend
-../seed3D_env/Scripts/python.exe -c "import torch; from safetensors.torch import save_file; s=torch.load('models/opus-mt-zh-en/pytorch_model.bin', map_location='cpu', weights_only=True); save_file({k:v.clone() for k,v in s.items()}, 'models/opus-mt-zh-en/model.safetensors')"
+../.venv/Scripts/python.exe -c "import torch; from safetensors.torch import save_file; s=torch.load('models/opus-mt-zh-en/pytorch_model.bin', map_location='cpu', weights_only=True); save_file({k:v.clone() for k,v in s.items()}, 'models/opus-mt-zh-en/model.safetensors')"
 
 ```
 

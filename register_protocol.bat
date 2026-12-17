@@ -4,8 +4,8 @@ setlocal
 set "PROJECT_DIR=%~dp0"
 if "%PROJECT_DIR:~-1%"=="\" set "PROJECT_DIR=%PROJECT_DIR:~0,-1%"
 
-set "PYTHON_EXE=%PROJECT_DIR%\platform\seed3D_env\Scripts\pythonw.exe"
-if not exist "%PYTHON_EXE%" set "PYTHON_EXE=%PROJECT_DIR%\platform\seed3D_env\Scripts\python.exe"
+set "PYTHON_EXE=%PROJECT_DIR%\platform\.venv\Scripts\pythonw.exe"
+if not exist "%PYTHON_EXE%" set "PYTHON_EXE=%PROJECT_DIR%\platform\.venv\Scripts\python.exe"
 set "LAUNCHER_PY=%PROJECT_DIR%\platform\backend\launch_backend.py"
 
 if not exist "%PYTHON_EXE%" (

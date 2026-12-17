@@ -2,7 +2,7 @@
 """Hunyuan3D 2.0 standalone wrapper — called by Flask as a subprocess.
 
 Usage:
-    python hunyuan3d_gen.py <input_image> <output_path> [--tex] [--steps 30]
+    python hunyuan3d_worker.py <input_image> <output_path> [--tex] [--steps 30]
 
 Outputs a GLB file. Prints the output path on stdout on success.
 """

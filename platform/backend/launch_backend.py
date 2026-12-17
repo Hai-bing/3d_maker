@@ -34,7 +34,7 @@ def _ensure_flask() -> None:
     if _flask_is_ready():
         return
 
-    venv_scripts = BASE_DIR.parent / "seed3D_env" / "Scripts"
+    venv_scripts = BASE_DIR.parent / ".venv" / "Scripts"
     python_exe = venv_scripts / "pythonw.exe"
     if not python_exe.is_file():
         python_exe = venv_scripts / "python.exe"

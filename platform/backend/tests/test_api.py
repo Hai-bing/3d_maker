@@ -25,9 +25,9 @@ class ApiTests(TestCase):
     def test_page_and_status(self):
         with self.client.get("/") as page:
             self.assertIn(b"generate-3d-btn", page.data)
-        self.enter_patch("maker.comfy_service.is_ready", return_value=False)
+        self.enter_patch("maker.comfyui_service.is_ready", return_value=False)
         self.assertFalse(self.client.get("/api/health").json["comfyui_ok"])
-        self.enter_patch("maker.comfy_service.ensure_comfyui", side_effect=RuntimeError("offline"))
+        self.enter_patch("maker.comfyui_service.ensure_comfyui", side_effect=RuntimeError("offline"))
         self.assertEqual(self.client.post("/api/start-backend").status_code, 503)
 
     def test_invalid_requests_do_not_start_inference(self):
@@ -41,7 +41,7 @@ class ApiTests(TestCase):
         self.assertEqual(self.client.get("/static/generated/%2e%2e/.env").status_code, 404)
 
     def test_image_to_exports(self):
-        self.enter_patch("maker.comfy_service.ensure_comfyui")
+        self.enter_patch("maker.comfyui_service.ensure_comfyui")
         png = bytes.fromhex("89504e470d0a1a0a") + b"test"
 
         def respond(request):

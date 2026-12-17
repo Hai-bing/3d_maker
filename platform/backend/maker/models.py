@@ -25,7 +25,7 @@ def release_gpu():
 
 def run_worker(image: Path, output: Path):
     cmd = [
-        config.HUNYUAN3D_PYTHON, str(Path(__file__).with_name("hunyuan3d_gen.py")),
+        config.HUNYUAN3D_PYTHON, str(Path(__file__).with_name("hunyuan3d_worker.py")),
         str(image), str(output), "--model", config.HUNYUAN3D_MODEL,
         "--steps", str(config.HUNYUAN3D_STEPS),
         "--octree-resolution", str(config.HUNYUAN3D_OCTREE_RES),

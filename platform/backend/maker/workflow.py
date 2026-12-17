@@ -13,7 +13,7 @@ def translate(text: str) -> str:
     绝不把中文原文静默喂给 SDXL 的英文 CLIP（否则会因 CLIP 不懂中文
     而产生语义错乱，如「椅子」生成「摩托车」）。
     """
-    from .zh_en_dict import translate_zh_to_en
+    from .translation_dictionary import translate_zh_to_en
 
     if not re.search(r'[一-鿿]', text):
         return text

@@ -1,17 +1,10 @@
+# Flask API and offline translation. ComfyUI and Hunyuan run separately.
 Flask>=3.0,<4
 flask-cors>=4.0,<7
 python-dotenv>=1.0,<2
 httpx>=0.27,<1
-torch>=2.0
-torchvision
-omegaconf==2.3.0
-einops==0.7.0
-transformers==4.35.0
-trimesh==4.0.5
-rembg
-huggingface-hub
-xatlas==0.0.9
-onnxruntime
+torch>=2.5,<3
+transformers>=5.14,<6
 sentencepiece>=0.2
 sacremoses>=0.1
 safetensors>=0.4
