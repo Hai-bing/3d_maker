@@ -8,3 +8,4 @@ transformers>=5.14,<6
 sentencepiece>=0.2
 sacremoses>=0.1
 safetensors>=0.4
+numpy>=1.26,<3

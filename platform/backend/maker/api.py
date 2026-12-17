@@ -1,6 +1,6 @@
 import os
 import subprocess
-from threading import Lock
+from threading import RLock
 
 import httpx
 from flask import Flask, current_app, request, send_from_directory
@@ -8,7 +8,7 @@ from flask_cors import CORS
 
 from . import comfyui_service, config, images, models, storage
 
-_gpu = Lock()
+_gpu = RLock()
 
 
 def field(name):
@@ -24,6 +24,8 @@ def error(message, status=400):
 def status(ready):
     return {
         "success": True, "flask_ok": True, "image_backend": "comfyui-sdxl",
+        "mobile_api_version": 2, "pure_stl_fast_mode": True,
+        "capabilities": ["stl_direct", "gray_mesh", "gpu_telemetry"],
         "comfyui_url": config.COMFYUI_URL, "comfyui_ok": ready,
         "3d_backend": "hunyuan3d", "hunyuan3d_model": config.HUNYUAN3D_MODEL,
     }
@@ -96,4 +98,6 @@ def create_app():
             return error("请先生成图片")
         return execute(models.generate, field("prompt"), field("image_url"))
 
+    from . import mobile_jobs
+    mobile_jobs.register(app, _gpu, config.WORK_DIR / "mobile_jobs")
     return app

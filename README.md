@@ -82,6 +82,23 @@ http://localhost:5000/
 - `POST /api/generate-image`：提交文字，后端调用 ComfyUI SDXL 并返回本地图片 URL。
 - `POST /api/generate-3d`：提交图片 URL，后端调用本地 Hunyuan3D 2.0 推理并返回 GLB 模型文件（同时导出 STL 供 3D 打印）。
 
+### iOS 文字转 STL（移动 API v2）
+
+启动 `start.bat`。App 可通过 SSH 隧道访问电脑的 `127.0.0.1:5000`，项目路径填写 Windows 上的仓库根目录。直连时使用 `http://电脑的局域网或Tailscale地址:5000`，需要 Flask 监听对应网卡，且手机能访问该端口。接口没有身份验证，请仅在可信网络使用，避免公网映射。
+
+1. `GET /api/health` 检查 `mobile_api_version: 2` 和 `pure_stl_fast_mode: true`，`GET /api/system/gpu` 获取显卡信息。
+2. `POST /api/jobs` 发送如下 JSON。每次新创作生成新 UUID，网络重试沿用原 UUID 和输入。参数值使用字符串，seed 用于 SDXL，steps 和 octree_resolution 用于混元。
+
+```json
+{"id":"518254fb-c09c-447e-a09e-dcb609cb02e8","kind":"stl","input":{"prompt":"一把木制椅子","steps":"30","octree_resolution":"256","seed":"42"}}
+```
+
+3. 新建返回 202，重复返回 200，ID 冲突返回 409，队列已满返回 429。每 2 秒轮询 `GET /api/jobs/<id>`，读取 `job.status`、`job.stage_label`。状态依次为 queued、running、succeeded，failed 时显示 `job.error` 并使用新 ID 重试。
+4. 成功后用服务根地址拼接 `job.result.stl_url` 下载二进制 STL，交给 App 的 SceneKit 解析器。SSH 客户端可从 `platform/backend/static/generated/<文件名>.stl` 获取同一文件。`bounds` 记录网格原始跨度及三角面数，不代表实际打印尺寸。
+5. 也可分别提交 `kind=image`（prompt 或 subject，可附 adjective）和 `kind=model`（prompt、image_url），后者保留网页的 GLB 和 STL 输出。
+
+单进程模式下，网页与移动端共用 GPU 锁，移动任务上限为 8。任务记录位于 `work/mobile_jobs/jobs.sqlite3`。重启后中断的任务标为失败。当前未提供打印控制。
+
 ## 5. 当前图片工作流
 
 后端自动提交标准 ComfyUI 工作流：

@@ -30,10 +30,11 @@ def _wait(client: httpx.Client, prompt_id: str) -> tuple[str, str, str]:
     raise TimeoutError(f"ComfyUI 任务超过 {int(COMFYUI_TIMEOUT)} 秒仍未完成")
 
 
-def generate(subject: str, adjective: str) -> dict:
+def generate(subject: str, adjective: str = '', seed: int | None = None) -> dict:
     english = translate(subject)
     folder = storage.subject_dir(english)
-    graph = build_workflow(subject, adjective, uuid.uuid4().int % 2**32, english_subject=english)
+    actual_seed = (uuid.uuid4().int if seed is None else seed) % 2**32
+    graph = build_workflow(subject, adjective, actual_seed, english_subject=english)
     with httpx.Client(timeout=30, trust_env=False) as client:
         response = client.post(f"{COMFYUI_URL}/prompt", json={
             "prompt": graph, "client_id": str(uuid.uuid4()),

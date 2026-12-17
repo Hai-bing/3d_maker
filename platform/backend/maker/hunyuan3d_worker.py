@@ -118,7 +118,8 @@ def main():
     # --- Export ---
     t0 = time.time()
     mesh.export(str(output_path))
-    mesh.export(str(output_path.with_suffix(".stl")))
+    if output_path.suffix.lower() != ".stl":
+        mesh.export(str(output_path.with_suffix(".stl")))
     print(f"[hunyuan3d] exported to {output_path} ({time.time() - t0:.1f}s)", file=sys.stderr)
     print(str(output_path))
 
