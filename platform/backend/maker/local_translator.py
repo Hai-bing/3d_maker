@@ -13,7 +13,7 @@ import logging
 import threading
 from pathlib import Path
 
-_MODEL_DIR = Path(__file__).resolve().parent / "models" / "opus-mt-zh-en"
+_MODEL_DIR = Path(__file__).resolve().parents[1] / "models" / "opus-mt-zh-en"
 _model = None
 _tokenizer = None
 _lock = threading.Lock()

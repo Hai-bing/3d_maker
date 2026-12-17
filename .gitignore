@@ -32,3 +32,7 @@ platform/backend/models/
 # ── 系统文件 ─────────────────────────────────────────────
 .DS_Store
 Thumbs.db
+
+# Local exports and editor snapshots
+/output/
+*.md.tmp.*

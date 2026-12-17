@@ -5,6 +5,7 @@ import subprocess
 import sys
 import threading
 import time
+from .config import WORK_DIR
 from urllib.parse import urlsplit
 
 import httpx
@@ -34,7 +35,7 @@ def ensure_comfyui(url):
         directory = Path(os.getenv("COMFYUI_DIR", str(Path.home() / "ComfyUI")))
         if not (directory / "main.py").is_file():
             raise RuntimeError("未找到图片服务，请将 COMFYUI_DIR 配置为 ComfyUI 安装目录")
-        log_path = Path(__file__).resolve().parents[2] / "work" / "comfyui-service.log"
+        log_path = WORK_DIR / "comfyui-service.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         if _process is None or _process.poll() is not None:
             python = os.getenv("COMFYUI_PYTHON", sys._base_executable)
@@ -52,13 +53,3 @@ def ensure_comfyui(url):
                 raise RuntimeError(f"图片服务启动失败，请检查日志：{log_path}")
             time.sleep(1)
         raise RuntimeError(f"图片服务启动超时，请稍后重试；日志：{log_path}")
-
-
-if __name__ == "__main__":
-    from dotenv import load_dotenv
-    load_dotenv(Path(__file__).with_name(".env"))
-    try:
-        ensure_comfyui(os.getenv("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/"))
-    except Exception as exc:
-        print(str(exc), file=sys.stderr)
-        sys.exit(1)

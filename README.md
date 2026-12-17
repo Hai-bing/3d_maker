@@ -4,6 +4,22 @@
 
 当前图片生成使用本地 ComfyUI + SDXL，3D 生成使用本地 Hunyuan3D 2.0。
 
+## 项目结构
+
+- `start.bat` 启动本机服务并打开页面。可选的 `register_launcher.bat` 注册当前用户的 `maker3d://start` 协议，供直接打开 HTML 时唤起服务。
+- `platform/frontend/test.html` 保留单文件界面、Three.js 预览和模型下载。
+- `platform/backend/app.py` 是 Flask 入口。`launch_backend.py` 管理后台启动，日志位于根目录 `work/`。
+- `platform/backend/maker/` 中，`api.py` 处理请求和单进程 GPU 排队，`config.py` 读取配置，`storage.py` 管理生成文件和旧链接。
+- `workflow.py` 构建 SDXL 节点图，`images.py` 提交和轮询任务，`comfy_service.py` 负责本地服务就绪检查。
+- `models.py` 释放显存并调度独立的 `hunyuan3d_gen.py` 进程。按北京时间日期、英文主体归档 PNG、工作流 JSON、GLB 和 STL。
+- `docs/history/` 保存历史变更。环境、权重和用户输出不随 Git 分发。
+
+从根目录运行离线接口测试（模拟推理服务）：
+
+```powershell
+platform\seed3D_env\Scripts\python.exe -m unittest discover -s platform/backend/tests -t platform/backend -v
+```
+
 ## 1. 安装 ComfyUI 和 SDXL
 
 先在本机安装 ComfyUI，并下载 SDXL Base 模型。将模型文件放到 ComfyUI 的 `models/checkpoints` 目录，例如：
@@ -41,6 +57,10 @@ Hunyuan3D 模型首次运行时会自动从 HuggingFace 下载权重（`tencent/
 
 ## 3. 安装 Python 依赖并启动
 
+ComfyUI 和混元推理各自使用独立环境。将 `COMFYUI_DIR`、`COMFYUI_PYTHON` 设为实际安装位置。另按 [Hunyuan3D-2](https://github.com/Tencent-Hunyuan/Hunyuan3D-2) 安装 hy3dgen 和对应的 CUDA 依赖，用 `HUNYUAN3D_PYTHON` 指向该环境。显存有限时先设 `HUNYUAN3D_TEX=false`。本地服务仅建议在可信设备上运行。
+
+完成环境配置后可双击根目录 `start.bat`。手动安装及前台运行方式如下。
+
 ```powershell
 cd platform
 py -3.10 -m venv seed3D_env
@@ -57,7 +77,8 @@ http://localhost:5000/
 
 ## 4. 接口
 
-- `GET /api/health`：检查 Flask、ComfyUI 和 Hunyuan3D 状态。
+- `GET /api/health`：检查 Flask、ComfyUI 状态并返回混元模型配置。
+- `POST /api/start-backend`：检查并在需要时启动本地 ComfyUI。
 - `POST /api/generate-image`：提交文字，后端调用 ComfyUI SDXL 并返回本地图片 URL。
 - `POST /api/generate-3d`：提交图片 URL，后端调用本地 Hunyuan3D 2.0 推理并返回 GLB 模型文件（同时导出 STL 供 3D 打印）。
 
@@ -74,7 +95,7 @@ CLIPTextEncode（负向提示词）
 KSampler → VAEDecode → SaveImage
 ```
 
-默认会自动加入适合 3D 的约束：单一物体、完整轮廓、三分之四视角、浅色纯背景、无文字、无人物、无遮挡。
+主体和修饰词权重分别为 1.4 和 1.1。角色类修饰词会解除对人脸和手的抑制。
 
 ## 6. 当前 3D 工作流
 
@@ -100,6 +121,7 @@ Hunyuan3D Paint Pipeline → 纹理贴图（可选）
 模型权重未入库（约 555MB），首次部署需手动下载到 `platform/backend/models/opus-mt-zh-en/`：
 
 ```bash
+mkdir -p platform/backend/models
 cd platform/backend/models
 mkdir -p opus-mt-zh-en && cd opus-mt-zh-en
 # 通过国内镜像下载（国内环境推荐；海外可把 hf-mirror.com 换成 huggingface.co）
@@ -113,8 +135,8 @@ done
 
 ```bash
 cd platform/backend
-seed3D_env\Scripts\python.exe -c "import torch; from safetensors.torch import save_file; s=torch.load('models/opus-mt-zh-en/pytorch_model.bin', map_location='cpu', weights_only=True); save_file({k:v.clone() for k,v in s.items()}, 'models/opus-mt-zh-en/model.safetensors')"
-rm models/opus-mt-zh-en/pytorch_model.bin
+../seed3D_env/Scripts/python.exe -c "import torch; from safetensors.torch import save_file; s=torch.load('models/opus-mt-zh-en/pytorch_model.bin', map_location='cpu', weights_only=True); save_file({k:v.clone() for k,v in s.items()}, 'models/opus-mt-zh-en/model.safetensors')"
+
 ```
 
 下载并转换完成后，`models/opus-mt-zh-en/` 下应包含：`config.json`、`model.safetensors`、`source.spm`、`target.spm`、`vocab.json`、`tokenizer_config.json`、`generation_config.json`。

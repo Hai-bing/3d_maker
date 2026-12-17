@@ -3,70 +3,1520 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AI 文生图 / 3D 模型平台</title>
+  <title>3D Maker · AI 文生图 / 3D 模型平台</title>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
   <style>
-    :root { color-scheme: dark; --panel: rgba(17,24,39,.82); --accent:#ff8a00; }
-    * { box-sizing: border-box; }
-    body { margin:0; min-height:100vh; font:16px/1.5 system-ui,sans-serif; color:#fff; background:linear-gradient(135deg,#111827,#7f1d1d,#172554); padding:24px; }
-    .container { max-width:1400px; margin:auto; padding:28px; border-radius:20px; background:rgba(255,255,255,.09); backdrop-filter:blur(12px); }
-    header { text-align:center; margin-bottom:24px; } h1 { margin:0 0 8px; font-size:clamp(2rem,4vw,3rem); } .subtitle { opacity:.8; }
-    .input-section,.section,.instructions { background:var(--panel); border-radius:14px; padding:22px; box-shadow:0 8px 24px #0004; }
-    .input-section { margin-bottom:24px; } .input-group { display:flex; gap:12px; flex-wrap:wrap; }
-    input { flex:1; min-width:240px; border:1px solid #ffffff33; border-radius:999px; padding:14px 18px; color:#fff; background:#ffffff18; font-size:1rem; }
-    button { border:0; border-radius:999px; padding:13px 22px; color:#fff; font-weight:700; cursor:pointer; background:linear-gradient(45deg,#ff8a00,#da1b60); }
-    button.secondary { background:linear-gradient(45deg,#00c6ff,#0072ff); } button:disabled { opacity:.55; cursor:wait; }
-    .status-bar { margin-top:14px; padding:10px 12px; border-radius:8px; background:#ffffff12; text-align:center; }
-    .output-sections { display:grid; grid-template-columns:1fr 1fr; gap:24px; } .section-title { margin:0 0 16px; color:#ffb15c; }
-    .image-display,.model-display { position:relative; min-height:320px; border-radius:10px; overflow:hidden; background:#0004; }
-    .image-display { display:flex; align-items:center; justify-content:center; } .image-display img { max-width:100%; max-height:100%; object-fit:contain; }
-    #model-canvas { display:block; width:100%; height:420px; } .hidden { display:none !important; }
-    .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px; background:#000b; z-index:2; }
-    .spinner { width:42px; height:42px; border:4px solid #ffffff44; border-top-color:var(--accent); border-radius:50%; animation:spin 1s linear infinite; } @keyframes spin { to { transform:rotate(360deg); } }
-    .instructions { margin-top:24px; } .instructions li { margin:8px 0; } .download { display:inline-block; margin-top:14px; color:#9bd4ff; }
-    @media (max-width:900px) { .output-sections { grid-template-columns:1fr; } }
+    :root {
+      color-scheme: light;
+      --bg: #f4f8ff;
+      --surface: #eef4fc;
+      --ink: #1e293b;
+      --ink-body: #475569;
+      --ink-secondary: #64748b;
+      --ink-muted: #8a99ad;
+      --hairline: rgba(148, 163, 184, 0.22);
+      --hairline-strong: rgba(100, 116, 139, 0.30);
+      --apple-blue: #007aff;
+      --apple-sky: #38bdf8;
+      --apple-sky-deep: #0284c7;
+      --radius-pill: 9999px;
+      --radius-xl: 20px;
+      --radius-2xl: 26px;
+      --radius-3xl: 30px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-spring: cubic-bezier(0.22, 1.28, 0.36, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.55;
+      color: var(--ink);
+      background: var(--bg);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* ── Luminous Apple Liquid Light Field ── */
+    .ambient-field {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(64% 52% at 14% 0%, rgba(186, 230, 253, 0.62) 0%, rgba(186, 230, 253, 0) 70%),
+        radial-gradient(54% 48% at 88% 8%, rgba(199, 210, 254, 0.50) 0%, rgba(199, 210, 254, 0) 72%),
+        radial-gradient(50% 45% at 50% 100%, rgba(219, 234, 254, 0.55) 0%, rgba(219, 234, 254, 0) 74%),
+        linear-gradient(180deg, #fafdff 0%, #f1f6fe 52%, #f5f9ff 100%);
+    }
+
+    .ambient-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(84px);
+      opacity: 0.68;
+      will-change: transform;
+      animation: floatOrb 22s ease-in-out infinite alternate;
+    }
+
+    .ambient-orb.orb-1 {
+      width: 560px;
+      height: 560px;
+      top: -190px;
+      left: 6%;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.28) 0%, rgba(56, 189, 248, 0) 72%);
+    }
+
+    .ambient-orb.orb-2 {
+      width: 500px;
+      height: 500px;
+      top: 110px;
+      right: -120px;
+      background: radial-gradient(circle, rgba(129, 140, 248, 0.22) 0%, rgba(56, 189, 248, 0.10) 48%, transparent 72%);
+      animation-delay: -7s;
+    }
+
+    .ambient-orb.orb-3 {
+      width: 460px;
+      height: 460px;
+      bottom: -150px;
+      left: 34%;
+      background: radial-gradient(circle, rgba(125, 211, 252, 0.26) 0%, transparent 72%);
+      animation-delay: -13s;
+    }
+
+    @keyframes floatOrb {
+      0% { transform: translate3d(0, 0, 0) scale(1); }
+      100% { transform: translate3d(26px, 18px, 0) scale(1.06); }
+    }
+
+    /* ── Floating Top Navigation Capsule (Pure Light Liquid Glass) ── */
+    .topbar-wrap {
+      position: sticky;
+      top: 16px;
+      z-index: 40;
+      display: flex;
+      justify-content: center;
+      padding: 0 20px;
+      pointer-events: none;
+    }
+
+    .topbar {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      height: 52px;
+      padding: 0 10px 0 16px;
+      max-width: 100%;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(255, 255, 255, 0.66) 100%);
+      backdrop-filter: blur(40px) saturate(200%);
+      -webkit-backdrop-filter: blur(40px) saturate(200%);
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+        inset 0 -1px 0 rgba(148, 163, 184, 0.14),
+        0 0 0 1px rgba(255, 255, 255, 0.72),
+        0 10px 30px -6px rgba(59, 130, 246, 0.12),
+        0 4px 12px -4px rgba(100, 116, 139, 0.08);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 650;
+      font-size: 14.5px;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(145deg, #38bdf8 0%, #007aff 100%);
+      color: #ffffff;
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.55),
+        0 5px 14px rgba(0, 122, 255, 0.28);
+    }
+
+    .pipeline-pills {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px;
+      border-radius: var(--radius-pill);
+      background: rgba(226, 236, 250, 0.58);
+      box-shadow:
+        inset 0 1px 2px rgba(100, 116, 139, 0.08),
+        0 0 0 1px rgba(255, 255, 255, 0.65);
+    }
+
+    .pipe-step {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: var(--radius-pill);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      transition: background 0.28s var(--ease-apple), color 0.28s var(--ease-apple), box-shadow 0.28s var(--ease-apple);
+    }
+
+    .pipe-step .step-num {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      opacity: 0.7;
+    }
+
+    .pipe-step.is-active {
+      background: rgba(255, 255, 255, 0.94);
+      color: var(--apple-sky-deep);
+      font-weight: 600;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 1),
+        0 3px 10px rgba(59, 130, 246, 0.12),
+        0 0 0 1px rgba(56, 189, 248, 0.22);
+    }
+
+    .pipe-step.is-done {
+      color: #059669;
+    }
+
+    .engine-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(180deg, rgba(240, 249, 255, 0.92) 0%, rgba(224, 242, 254, 0.78) 100%);
+      color: #0369a1;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.95),
+        0 0 0 1px rgba(56, 189, 248, 0.28),
+        0 4px 14px rgba(56, 189, 248, 0.14);
+      transition: background 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .engine-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      box-shadow: 0 0 8px rgba(14, 165, 233, 0.65);
+      transition: background 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .engine-pill[data-state="busy"] {
+      background: linear-gradient(180deg, rgba(255, 251, 235, 0.95) 0%, rgba(254, 243, 199, 0.85) 100%);
+      color: #b45309;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.95),
+        0 0 0 1px rgba(245, 158, 11, 0.30);
+    }
+
+    .engine-pill[data-state="busy"] .engine-dot {
+      background: #f59e0b;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
+      animation: pulseDot 1.1s ease-in-out infinite;
+    }
+
+    .engine-pill[data-state="ready3d"],
+    .engine-pill[data-state="done"] {
+      background: linear-gradient(180deg, rgba(236, 253, 245, 0.95) 0%, rgba(209, 250, 229, 0.82) 100%);
+      color: #047857;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.95),
+        0 0 0 1px rgba(16, 185, 129, 0.28);
+    }
+
+    .engine-pill[data-state="ready3d"] .engine-dot,
+    .engine-pill[data-state="done"] .engine-dot {
+      background: #10b981;
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.65);
+    }
+
+    .engine-pill[data-state="error"] {
+      background: linear-gradient(180deg, rgba(254, 242, 242, 0.95) 0%, rgba(254, 226, 226, 0.85) 100%);
+      color: #b91c1c;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.95),
+        0 0 0 1px rgba(239, 68, 68, 0.28);
+    }
+
+    .engine-pill[data-state="error"] .engine-dot {
+      background: #ef4444;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.65);
+    }
+
+    .topbar-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .backend-btn {
+      height: 34px;
+      padding: 0 14px;
+      font-size: 12.5px;
+      font-weight: 600;
+      gap: 6px;
+      border-radius: var(--radius-pill);
+      color: #ffffff;
+      background: linear-gradient(180deg, #38bdf8 0%, #007aff 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.55),
+        0 6px 16px -4px rgba(0, 122, 255, 0.34);
+    }
+
+    .backend-btn:hover:not(:disabled) {
+      background: linear-gradient(180deg, #56ccfa 0%, #0a84ff 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.65),
+        0 8px 20px -4px rgba(0, 122, 255, 0.42);
+    }
+
+    .backend-btn[data-ready="true"] {
+      color: #047857;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(209, 250, 229, 0.78) 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 1),
+        0 0 0 1px rgba(16, 185, 129, 0.30),
+        0 4px 12px -4px rgba(16, 185, 129, 0.20);
+    }
+
+    .backend-btn[data-ready="true"]:hover:not(:disabled) {
+      background: linear-gradient(180deg, #ffffff 0%, rgba(167, 243, 208, 0.75) 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 1),
+        0 0 0 1px rgba(16, 185, 129, 0.48),
+        0 6px 16px -4px rgba(16, 185, 129, 0.28);
+    }
+
+    .backend-btn .btn-spin {
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #ffffff;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    .backend-btn[data-ready="true"] .btn-spin {
+      border-color: rgba(4, 120, 87, 0.25);
+      border-top-color: #047857;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.65; }
+    }
+
+    /* ── Main Layout Container ── */
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 36px 24px 56px;
+    }
+
+    /* ── Hero Header ── */
+    header {
+      text-align: center;
+      max-width: 780px;
+      margin: 0 auto 30px;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 28px;
+      padding: 0 14px;
+      margin-bottom: 14px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      color: #0369a1;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.98),
+        0 0 0 1px rgba(56, 189, 248, 0.26),
+        0 6px 18px -6px rgba(56, 189, 248, 0.22);
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(2rem, 3.8vw, 3.15rem);
+      font-weight: 650;
+      letter-spacing: -0.04em;
+      line-height: 1.14;
+      color: var(--ink);
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: clamp(0.95rem, 1.3vw, 1.06rem);
+      color: var(--ink-secondary);
+      letter-spacing: -0.01em;
+    }
+
+    /* ── Pure Light Apple Liquid Glass Surface & Specular Rim ── */
+    .glass-light {
+      position: relative;
+      isolation: isolate;
+      --mx: 50%;
+      --my: 0%;
+      --spot-opacity: 0;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.56) 100%);
+      backdrop-filter: blur(40px) saturate(200%);
+      -webkit-backdrop-filter: blur(40px) saturate(200%);
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.55),
+        0 0 0 1px rgba(255, 255, 255, 0.72),
+        0 0 0 1.5px rgba(148, 163, 184, 0.14),
+        0 20px 48px -16px rgba(59, 130, 246, 0.11),
+        0 8px 20px -10px rgba(100, 116, 139, 0.08);
+    }
+
+    .glass-light::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: var(--spot-opacity);
+      transition: opacity 0.32s var(--ease-apple);
+      background: radial-gradient(380px circle at var(--mx) var(--my), rgba(56, 189, 248, 0.11) 0%, rgba(125, 211, 252, 0.04) 42%, transparent 72%);
+      z-index: 0;
+    }
+
+    .glass-light::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      padding: 1.25px;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: var(--spot-opacity);
+      transition: opacity 0.32s var(--ease-apple);
+      background: radial-gradient(280px circle at var(--mx) var(--my), rgba(56, 189, 248, 0.55) 0%, rgba(186, 230, 253, 0.25) 45%, transparent 75%);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+      z-index: 1;
+    }
+
+    .glass-light > * {
+      position: relative;
+      z-index: 2;
+    }
+
+    /* ── Prompt Composer Dock ── */
+    .input-section {
+      border-radius: var(--radius-3xl);
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+
+    .input-group {
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.35fr) auto;
+      gap: 12px;
+      align-items: end;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .field-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding-left: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-body);
+      letter-spacing: -0.01em;
+    }
+
+    .field-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    input {
+      width: 100%;
+      height: 50px;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 16px;
+      padding: 0 16px;
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.72);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      outline: none;
+      box-shadow:
+        inset 0 1px 2px rgba(100, 116, 139, 0.06),
+        0 1px 0 rgba(255, 255, 255, 0.85);
+      transition: background 0.2s var(--ease-apple), border-color 0.2s var(--ease-apple), box-shadow 0.2s var(--ease-apple);
+    }
+
+    input::placeholder {
+      color: var(--ink-muted);
+    }
+
+    input:hover {
+      background: rgba(255, 255, 255, 0.90);
+      border-color: rgba(56, 189, 248, 0.42);
+    }
+
+    input:focus {
+      background: #ffffff;
+      border-color: rgba(0, 122, 255, 0.55);
+      box-shadow:
+        0 0 0 4px rgba(56, 189, 248, 0.18),
+        inset 0 1px 1px rgba(255, 255, 255, 0.9);
+    }
+
+    /* ── Apple Liquid Glass Buttons (Zero Black) ── */
+    button {
+      position: relative;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 50px;
+      border: 0;
+      border-radius: var(--radius-pill);
+      padding: 0 24px;
+      font-family: var(--font-sans);
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+      background: linear-gradient(180deg, #38bdf8 0%, #007aff 100%);
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.52),
+        inset 0 -1px 0 rgba(0, 82, 204, 0.22),
+        0 10px 26px -6px rgba(0, 122, 255, 0.36);
+      transition: transform 0.16s var(--ease-apple), background 0.22s var(--ease-apple), box-shadow 0.22s var(--ease-apple), opacity 0.2s ease;
+    }
+
+    button::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(112deg, transparent 34%, rgba(255, 255, 255, 0.36) 50%, transparent 66%);
+      transform: translateX(-125%);
+      transition: transform 0.62s var(--ease-apple);
+      pointer-events: none;
+    }
+
+    button:hover:not(:disabled) {
+      background: linear-gradient(180deg, #56ccfa 0%, #0a84ff 100%);
+      transform: translateY(-1px);
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.65),
+        0 14px 32px -6px rgba(0, 122, 255, 0.44);
+    }
+
+    button:hover:not(:disabled)::after {
+      transform: translateX(125%);
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(0.972);
+    }
+
+    button.secondary {
+      height: 44px;
+      padding: 0 20px;
+      font-size: 14px;
+      color: #0369a1;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(224, 242, 254, 0.84) 100%);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 1),
+        0 0 0 1px rgba(56, 189, 248, 0.42),
+        0 10px 24px -8px rgba(2, 132, 199, 0.24);
+      animation: popIn 0.28s var(--ease-spring);
+    }
+
+    button.secondary:hover:not(:disabled) {
+      color: #0284c7;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(186, 230, 253, 0.78) 100%);
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 1),
+        0 0 0 1px rgba(14, 165, 233, 0.58),
+        0 12px 28px -8px rgba(2, 132, 199, 0.32);
+    }
+
+    button:disabled {
+      opacity: 0.52;
+      cursor: wait;
+      transform: none;
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.94) translateY(4px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    /* ── Action & Status Bar Row ── */
+    .dock-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+    }
+
+    .status-shell {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 40px;
+      padding: 8px 16px;
+      border-radius: var(--radius-pill);
+      background: rgba(241, 246, 254, 0.82);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.95),
+        0 0 0 1px rgba(148, 163, 184, 0.16);
+      flex: 1;
+      min-width: 240px;
+    }
+
+    .status-pulse {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: var(--apple-sky-deep);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+      transition: background 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .status-shell[data-state="busy"] .status-pulse {
+      background: #f59e0b;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+      animation: pulseDot 1.1s ease-in-out infinite;
+    }
+
+    .status-shell[data-state="done"] .status-pulse,
+    .status-shell[data-state="ready3d"] .status-pulse {
+      background: #10b981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+    }
+
+    .status-shell[data-state="error"] .status-pulse {
+      background: #ef4444;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18);
+    }
+
+    .status-bar {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink-body);
+      text-align: left;
+      word-break: break-word;
+    }
+
+    .dock-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dock-actions:not(:has(button:not(.hidden))) {
+      display: none;
+    }
+
+    /* ── Dual-Stage Workbench Grid (Both Pure Light Liquid Glass) ── */
+    .output-sections {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      align-items: stretch;
+    }
+
+    .section {
+      border-radius: var(--radius-2xl);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding: 0 4px;
+    }
+
+    .section-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .window-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .window-dots span {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: rgba(148, 163, 184, 0.34);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .stage-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 26px;
+      padding: 0 11px;
+      border-radius: var(--radius-pill);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 550;
+      letter-spacing: 0.04em;
+      color: #0369a1;
+      background: rgba(240, 249, 255, 0.85);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.95),
+        0 0 0 1px rgba(56, 189, 248, 0.22);
+      white-space: nowrap;
+    }
+
+    /* Soft Optical Sky-Ice Ambient Glow inside 3D Glass Card */
+    .stage-ambient-glow {
+      position: absolute;
+      top: -90px;
+      right: -80px;
+      width: 340px;
+      height: 340px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.24) 0%, rgba(129, 140, 248, 0.12) 50%, transparent 74%);
+      filter: blur(56px);
+      opacity: 0.75;
+      pointer-events: none;
+      z-index: 0 !important;
+    }
+
+    /* ── 2D Image Display Well ── */
+    .image-display,
+    .model-display {
+      position: relative;
+      flex: 1;
+      min-height: 430px;
+      border-radius: var(--radius-xl);
+      overflow: hidden;
+    }
+
+    .image-display {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.18) 1px, transparent 0) 0 0 / 20px 20px,
+        linear-gradient(180deg, rgba(244, 248, 255, 0.92) 0%, rgba(235, 243, 253, 0.92) 100%);
+      box-shadow:
+        inset 0 1px 3px rgba(100, 116, 139, 0.06),
+        0 0 0 1px rgba(148, 163, 184, 0.18);
+    }
+
+    .image-placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 28px;
+      text-align: center;
+      color: var(--ink-muted);
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .image-display:has(#generated-image:not(.hidden)) .image-placeholder {
+      display: none;
+    }
+
+    .placeholder-icon {
+      width: 58px;
+      height: 58px;
+      border-radius: 18px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(240, 249, 255, 0.85) 100%);
+      color: #0284c7;
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 1),
+        0 0 0 1px rgba(56, 189, 248, 0.22),
+        0 12px 26px -8px rgba(59, 130, 246, 0.16);
+    }
+
+    .placeholder-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink-body);
+    }
+
+    .placeholder-desc {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      max-width: 300px;
+      text-wrap: balance;
+    }
+
+    .image-display img {
+      max-width: 100%;
+      max-height: 430px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      border-radius: 14px;
+      box-shadow: 0 16px 36px -12px rgba(59, 130, 246, 0.18);
+      animation: fadeUp 0.35s var(--ease-apple);
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: scale(0.985); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    /* ── 3D Model Display Stage (Bright Apple Studio Frost-Glass) ── */
+    .model-display {
+      background: radial-gradient(85% 75% at 50% 30%, #edf4fe 0%, #dce7f6 100%);
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
+        inset 0 2px 6px rgba(100, 116, 139, 0.06),
+        0 0 0 1px rgba(148, 163, 184, 0.22);
+    }
+
+    #model-canvas {
+      display: block;
+      width: 100%;
+      height: 430px;
+      cursor: grab;
+    }
+
+    #model-canvas:active {
+      cursor: grabbing;
+    }
+
+    .stage-overlay-hint {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      z-index: 1;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 13px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(20px) saturate(190%);
+      -webkit-backdrop-filter: blur(20px) saturate(190%);
+      color: var(--ink-body);
+      font-size: 11.5px;
+      font-weight: 550;
+      pointer-events: none;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.96),
+        0 0 0 1px rgba(255, 255, 255, 0.7),
+        0 6px 18px -6px rgba(59, 130, 246, 0.16);
+    }
+
+    /* ── Download Pills Bar (Light Frosted Liquid Glass) ── */
+    .download-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+      min-height: 0;
+    }
+
+    .download-bar:not(:has(a:not(.hidden))) {
+      margin-top: 0;
+    }
+
+    .download {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 15px;
+      border-radius: var(--radius-pill);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      color: #0369a1;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(240, 249, 255, 0.82) 100%);
+      backdrop-filter: blur(16px) saturate(180%);
+      -webkit-backdrop-filter: blur(16px) saturate(180%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 1),
+        0 0 0 1px rgba(56, 189, 248, 0.30),
+        0 6px 16px -6px rgba(2, 132, 199, 0.18);
+      transition: transform 0.16s var(--ease-apple), background 0.2s ease, box-shadow 0.2s ease;
+      animation: popIn 0.28s var(--ease-spring);
+    }
+
+    .download:hover {
+      background: linear-gradient(180deg, #ffffff 0%, rgba(224, 242, 254, 0.95) 100%);
+      color: #0284c7;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 1),
+        0 0 0 1px rgba(14, 165, 233, 0.50),
+        0 10px 22px -6px rgba(2, 132, 199, 0.26);
+      transform: translateY(-1px);
+    }
+
+    .download:active {
+      transform: scale(0.972);
+    }
+
+    /* ── Frosted Liquid Glass Loading Overlay ── */
+    .loading {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 12px;
+      z-index: 3;
+      background: rgba(244, 248, 255, 0.66);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+    }
+
+    .loading-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 20px 26px;
+      border-radius: 22px;
+      background: rgba(255, 255, 255, 0.88);
+      color: var(--ink);
+      font-size: 13.5px;
+      font-weight: 550;
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 1),
+        0 0 0 1px rgba(148, 163, 184, 0.18),
+        0 18px 36px -10px rgba(59, 130, 246, 0.16);
+    }
+
+    .spinner {
+      width: 34px;
+      height: 34px;
+      border: 2.5px solid rgba(56, 189, 248, 0.24);
+      border-top-color: var(--apple-blue);
+      border-radius: 50%;
+      animation: spin 0.85s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ── Minimalist 3-Step Bento Instructions ── */
+    .instructions {
+      margin-top: 24px;
+      border-radius: var(--radius-2xl);
+      padding: 22px 24px;
+    }
+
+    .instructions-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .instructions h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .instructions ol {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      counter-reset: guide-step;
+    }
+
+    .instructions li {
+      counter-increment: guide-step;
+      margin: 0;
+      padding: 15px 16px;
+      border-radius: 18px;
+      background: rgba(241, 246, 254, 0.72);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.95),
+        0 0 0 1px rgba(148, 163, 184, 0.16);
+      font-size: 13.5px;
+      color: var(--ink-body);
+      line-height: 1.55;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .instructions li::before {
+      content: "STEP 0" counter(guide-step);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      color: var(--apple-sky-deep);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 1080px) {
+      .pipeline-pills {
+        display: none;
+      }
+    }
+
+    @media (max-width: 980px) {
+      .input-group {
+        grid-template-columns: 1fr;
+      }
+
+      .output-sections {
+        grid-template-columns: 1fr;
+      }
+
+      .instructions ol {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 600px) {
+      #engine-pill-text {
+        display: none;
+      }
+
+      .engine-pill {
+        padding: 0 11px;
+      }
+
+      .container {
+        padding: 24px 14px 40px;
+      }
+
+      .topbar {
+        width: 100%;
+        height: 48px;
+      }
+
+      .input-section,
+      .section,
+      .instructions {
+        padding: 16px;
+        border-radius: 22px;
+      }
+
+      .image-display,
+      .model-display,
+      #model-canvas {
+        min-height: 340px;
+        height: 340px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+
+      .glass-light::before,
+      .glass-light::after {
+        display: none;
+      }
+    }
   </style>
 </head>
 <body>
+  <div class="ambient-field" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+  </div>
+
+  <div class="topbar-wrap">
+    <nav class="topbar" aria-label="工作流导航">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/>
+            <path d="M12 22V12"/>
+            <path d="m21 7-9 5-9-5"/>
+          </svg>
+        </span>
+        <span>3D Maker.</span>
+      </div>
+
+      <div class="pipeline-pills" aria-label="生成阶段">
+        <span id="nav-step-1" class="pipe-step is-active"><span class="step-num">01</span>文生图 · SDXL</span>
+        <span id="nav-step-2" class="pipe-step"><span class="step-num">02</span>图生 3D · Hunyuan3D</span>
+        <span id="nav-step-3" class="pipe-step"><span class="step-num">03</span>导出 · GLB / STL</span>
+      </div>
+
+      <div class="topbar-controls">
+        <div id="engine-pill" class="engine-pill" data-state="idle">
+          <span class="engine-dot" aria-hidden="true"></span>
+          <span id="engine-pill-text">检测后端…</span>
+        </div>
+        <button id="start-backend-btn" type="button" class="backend-btn" data-ready="false" title="一键启动本地 Flask 与 ComfyUI 后端服务">
+          <svg class="btn-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+            <line x1="12" y1="2" x2="12" y2="12"/>
+          </svg>
+          <span class="btn-spin hidden" aria-hidden="true"></span>
+          <span id="start-backend-label">一键启动后端</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
   <main class="container">
-    <header><h1>AI 文生图 / 3D 模型平台</h1><div class="subtitle">输入描述，先生成图片，再由本地 Hunyuan3D 2.0 生成可交互的 3D 模型</div></header>
-    <section class="input-section">
-      <div class="input-group"><input id="subject-input" maxlength="200" placeholder="主体（物体）：例如 花瓶"><input id="adjective-input" maxlength="300" placeholder="形容词（修饰）：例如 红色陶瓷、带金色花纹"><button id="generate-btn">生成图片</button></div>
-      <button id="generate-3d-btn" class="secondary hidden">基于图片生成 3D 模型</button>
-      <div id="status-bar" class="status-bar">就绪</div>
+    <header>
+      <div class="hero-eyebrow">ComfyUI SDXL · Hunyuan3D 2.0</div>
+      <h1>AI 文生图 / 3D 模型平台</h1>
+      <p class="subtitle">输入描述，先生成图片，再由本地 Hunyuan3D 2.0 生成可交互的 3D 模型</p>
+    </header>
+
+    <section class="input-section glass-light" data-specular>
+      <div class="input-group">
+        <label class="field">
+          <span class="field-label">主体（物体）<span class="field-tag">SUBJECT</span></span>
+          <input id="subject-input" maxlength="200" placeholder="主体（物体）：例如 花瓶">
+        </label>
+        <label class="field">
+          <span class="field-label">形容词（修饰）<span class="field-tag">STYLE &amp; DETAIL</span></span>
+          <input id="adjective-input" maxlength="300" placeholder="形容词（修饰）：例如 红色陶瓷、带金色花纹">
+        </label>
+        <button id="generate-btn" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/>
+          </svg>
+          <span>生成图片</span>
+        </button>
+      </div>
+
+      <div class="dock-footer">
+        <div id="status-shell" class="status-shell" data-state="idle">
+          <span class="status-pulse" aria-hidden="true"></span>
+          <div id="status-bar" class="status-bar">就绪</div>
+        </div>
+        <div class="dock-actions">
+          <button id="generate-3d-btn" type="button" class="secondary hidden">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/>
+              <path d="M12 22V12"/>
+              <path d="m21 7-9 5-9-5"/>
+            </svg>
+            <span>基于图片生成 3D 模型</span>
+          </button>
+        </div>
+      </div>
     </section>
+
     <div class="output-sections">
-      <section class="section"><h2 class="section-title">生成的图片</h2><div class="image-display"><div id="image-loading" class="loading hidden"><div class="spinner"></div><span>正在生成图片…</span></div><img id="generated-image" class="hidden" alt="生成的图片"></div></section>
-      <section class="section"><h2 class="section-title">3D 模型展示</h2><div class="model-display"><canvas id="model-canvas"></canvas><div id="model-loading" class="loading hidden"><div class="spinner"></div><span>正在生成或加载模型…</span></div></div><a id="download-model" class="download hidden" target="_blank" rel="noopener">下载模型文件</a> <a id="download-stl" class="download hidden" download rel="noopener">下载 STL 文件</a></section>
+      <section class="section glass-light" data-specular>
+        <div class="section-head">
+          <div class="section-title-group">
+            <span class="window-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+            <h2 class="section-title">生成的图片</h2>
+          </div>
+          <span class="stage-badge">STEP 01 · 2D</span>
+        </div>
+        <div class="image-display">
+          <div class="image-placeholder" aria-hidden="true">
+            <div class="placeholder-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="4"/>
+                <circle cx="9" cy="9" r="1.6"/>
+                <path d="m21 15-4.5-4.5a2 2 0 0 0-2.8 0L6 18"/>
+              </svg>
+            </div>
+            <div class="placeholder-title">等待生成 2D 参考图</div>
+            <div class="placeholder-desc">输入主体与修饰词后点击“生成图片”<br>将由本地 ComfyUI SDXL 渲染</div>
+          </div>
+          <div id="image-loading" class="loading hidden">
+            <div class="loading-card">
+              <div class="spinner"></div>
+              <span>正在生成图片…</span>
+            </div>
+          </div>
+          <img id="generated-image" class="hidden" alt="生成的图片">
+        </div>
+      </section>
+
+      <section class="section glass-light" data-specular>
+        <div class="stage-ambient-glow" aria-hidden="true"></div>
+        <div class="section-head">
+          <div class="section-title-group">
+            <span class="window-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+            <h2 class="section-title">3D 模型展示</h2>
+          </div>
+          <span class="stage-badge">STEP 02 · LIVE 3D</span>
+        </div>
+        <div class="model-display">
+          <canvas id="model-canvas"></canvas>
+          <div class="stage-overlay-hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+          <div id="model-loading" class="loading hidden">
+            <div class="loading-card">
+              <div class="spinner"></div>
+              <span>正在生成或加载模型…</span>
+            </div>
+          </div>
+        </div>
+        <div class="download-bar">
+          <a id="download-model" class="download hidden" target="_blank" rel="noopener">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span>下载模型文件</span>
+          </a>
+          <a id="download-stl" class="download hidden" download rel="noopener">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/>
+              <path d="M12 22V12"/>
+              <path d="m21 7-9 5-9-5"/>
+            </svg>
+            <span>下载 STL 文件</span>
+          </a>
+        </div>
+      </section>
     </div>
-    <section class="instructions"><h3>使用说明</h3><ol><li>输入主体（物体）和形容词（修饰），点击“生成图片”。</li><li>图片生成完成后，点击“基于图片生成 3D 模型”。</li><li>在 3D 区域拖拽旋转、滚轮缩放，也可以下载模型文件。</li></ol></section>
+
+    <section class="instructions glass-light" data-specular>
+      <div class="instructions-head">
+        <h3>使用说明</h3>
+        <span class="stage-badge">WORKFLOW</span>
+      </div>
+      <ol>
+        <li>输入主体（物体）和形容词（修饰），点击“生成图片”。</li>
+        <li>图片生成完成后，点击“基于图片生成 3D 模型”。</li>
+        <li>在 3D 区域拖拽旋转、滚轮缩放，也可以下载模型文件。</li>
+      </ol>
+    </section>
   </main>
+
   <script>
-    const API_BASE = '';
+    const API_BASE = location.protocol === 'file:' ? 'http://127.0.0.1:5000' : '';
+    const resolveAssetUrl = url => (url && API_BASE && url.startsWith('/') ? `${API_BASE}${url}` : url);
     let generatedImageUrl = '', userPrompt = '', currentModel;
     let generationVersion = 0;
     let scene, camera, renderer, controls;
+    let backendStarting = false;
     const $ = id => document.getElementById(id);
-    const setStatus = text => $('status-bar').textContent = text;
+
+    function syncVisualState(text) {
+      const shell = $('status-shell');
+      const pill = $('engine-pill');
+      const pillText = $('engine-pill-text');
+      const s1 = $('nav-step-1'), s2 = $('nav-step-2'), s3 = $('nav-step-3');
+      if (!shell || !pill) return;
+
+      let state = 'idle';
+      let label = null;
+      if (/正在/.test(text)) {
+        state = 'busy';
+        label = /后端|启动器|ComfyUI|Flask/.test(text) ? '正在启动…' : (/3D/.test(text) ? '生成 3D 中…' : '生成图片中…');
+      } else if (/失败|无法|请输入|超时|未启动/.test(text)) {
+        state = 'error';
+        label = /未启动|超时|启动器/.test(text) ? '后端未就绪' : '需要处理';
+      } else if (/3D 模型生成并加载完成/.test(text)) {
+        state = 'done';
+        label = '3D 已就绪';
+      } else if (/图片生成完成/.test(text)) {
+        state = 'ready3d';
+        label = '2D 已就绪';
+      } else if (/后端已全部就绪|后端已就绪/.test(text)) {
+        state = 'done';
+        label = '后端已就绪';
+      }
+
+      shell.dataset.state = state;
+      if (label) {
+        pill.dataset.state = state;
+        pillText.textContent = label;
+      }
+
+      [s1, s2, s3].forEach(el => el && el.classList.remove('is-active', 'is-done'));
+      if (/3D 模型生成并加载完成/.test(text)) {
+        s1?.classList.add('is-done');
+        s2?.classList.add('is-done');
+        s3?.classList.add('is-active');
+      } else if (/图片生成完成/.test(text) || (state === 'busy' && /3D/.test(text))) {
+        s1?.classList.add('is-done');
+        s2?.classList.add('is-active');
+      } else {
+        s1?.classList.add('is-active');
+      }
+    }
+
+    const setStatus = text => {
+      $('status-bar').textContent = text;
+      syncVisualState(text);
+    };
     const setLoading = (id, value) => $(id).classList.toggle('hidden', !value);
+
+    // ── 一键启动后端（Flask 5000 + ComfyUI 8188） ──
+    async function fetchBackendHealth(timeoutMs = 2500) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(`${API_BASE}/api/health`, { signal: controller.signal, cache: 'no-store' });
+        if (!res.ok) return { flaskOk: false, comfyOk: false };
+        const data = await res.json();
+        return { flaskOk: true, comfyOk: Boolean(data.comfyui_ok) };
+      } catch {
+        return { flaskOk: false, comfyOk: false };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function setBackendButtonState({ ready = false, busy = false, label }) {
+      const btn = $('start-backend-btn');
+      const icon = btn?.querySelector('.btn-icon');
+      const spin = btn?.querySelector('.btn-spin');
+      const textEl = $('start-backend-label');
+      if (!btn) return;
+      btn.disabled = busy;
+      btn.dataset.ready = ready ? 'true' : 'false';
+      icon?.classList.toggle('hidden', busy);
+      spin?.classList.toggle('hidden', !busy);
+      if (textEl && label) textEl.textContent = label;
+    }
+
+    function applyBackendHealthToPill({ flaskOk, comfyOk }) {
+      const pill = $('engine-pill');
+      const pillText = $('engine-pill-text');
+      if (!pill || !pillText) return;
+      if (flaskOk && comfyOk) {
+        pill.dataset.state = 'done';
+        pillText.textContent = '后端已就绪';
+        setBackendButtonState({ ready: true, busy: false, label: '后端已就绪' });
+      } else if (flaskOk) {
+        pill.dataset.state = 'busy';
+        pillText.textContent = 'ComfyUI 待启动';
+        setBackendButtonState({ ready: false, busy: false, label: '一键启动后端' });
+      } else {
+        pill.dataset.state = 'error';
+        pillText.textContent = '后端未启动';
+        setBackendButtonState({ ready: false, busy: false, label: '一键启动后端' });
+      }
+    }
+
+    async function checkBackendHealth() {
+      const health = await fetchBackendHealth(2200);
+      if (!backendStarting) applyBackendHealthToPill(health);
+      return health;
+    }
+
+    function triggerLocalLauncherProtocol() {
+      const a = document.createElement('a');
+      a.href = 'maker3d://start';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => a.remove(), 200);
+    }
+
+    async function startBackend() {
+      if (backendStarting) return;
+      backendStarting = true;
+      setBackendButtonState({ ready: false, busy: true, label: '正在启动…' });
+      setStatus('正在检测后端服务状态…');
+      try {
+        const current = await fetchBackendHealth(2500);
+        if (current.flaskOk && current.comfyOk) {
+          applyBackendHealthToPill(current);
+          setStatus('后端已就绪（Flask + ComfyUI 运行正常）');
+          return;
+        }
+
+        if (current.flaskOk) {
+          setStatus('Flask 已在线，正在启动 ComfyUI 图像服务（端口 8188）…');
+          const res = await fetch(`${API_BASE}/api/start-backend`, { method: 'POST' });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || 'ComfyUI 启动失败');
+          applyBackendHealthToPill({ flaskOk: true, comfyOk: true });
+          setStatus('后端已全部就绪（Flask + ComfyUI）');
+          return;
+        }
+
+        // Flask 未运行：通过本地注册的 maker3d://start 协议静默拉起 Flask + ComfyUI
+        setStatus('正在唤起本地启动器（maker3d://start），如浏览器弹窗请点击允许…');
+        triggerLocalLauncherProtocol();
+
+        const deadline = Date.now() + 120_000;
+        let sawFlask = false;
+        while (Date.now() < deadline) {
+          await new Promise(r => setTimeout(r, 1500));
+          const health = await fetchBackendHealth(2200);
+          if (health.flaskOk && health.comfyOk) {
+            applyBackendHealthToPill(health);
+            setStatus('后端已全部就绪（Flask + ComfyUI）');
+            return;
+          }
+          if (health.flaskOk && !sawFlask) {
+            sawFlask = true;
+            setStatus('Flask 后端已启动，正在等待 ComfyUI 图像服务就绪…');
+          }
+        }
+        const finalHealth = await fetchBackendHealth(2200);
+        applyBackendHealthToPill(finalHealth);
+        if (finalHealth.flaskOk) {
+          setStatus('Flask 已启动，但 ComfyUI 启动超时，请检查 work/comfyui-service.log');
+        } else {
+          setStatus('未检测到后端响应：请允许浏览器打开 3D Maker 启动器，或先运行根目录 register_launcher.bat / start.bat');
+        }
+      } catch (e) {
+        await checkBackendHealth();
+        setStatus(`启动后端失败：${e.message || e}`);
+      } finally {
+        backendStarting = false;
+        const latest = await fetchBackendHealth(2000);
+        applyBackendHealthToPill(latest);
+      }
+    }
+
+    // Pointer-tracked optical specular highlights
+    function initSpecularGlass() {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      document.querySelectorAll('[data-specular]').forEach(el => {
+        el.addEventListener('pointermove', e => {
+          const rect = el.getBoundingClientRect();
+          el.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+          el.style.setProperty('--my', `${e.clientY - rect.top}px`);
+          el.style.setProperty('--spot-opacity', '1');
+        });
+        el.addEventListener('pointerleave', () => {
+          el.style.setProperty('--spot-opacity', '0');
+        });
+      });
+    }
 
     function initScene() {
       const canvas = $('model-canvas');
-      scene = new THREE.Scene(); scene.background = new THREE.Color(0x111827);
+      scene = new THREE.Scene(); scene.background = new THREE.Color(0xe4edf9);
       camera = new THREE.PerspectiveCamera(45, canvas.clientWidth / canvas.clientHeight, .01, 1000); camera.position.set(0, 0, 4);
       renderer = new THREE.WebGLRenderer({ canvas, antialias:true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
       // 均匀光照：环境光打底消除死黑，半球光补充顶部/地面过渡，方向光降低强度只保留立体感
       scene.add(new THREE.AmbientLight(0xffffff, 0.65));
-      scene.add(new THREE.HemisphereLight(0xffffff, 0x55606e, 0.6));
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x8aa0ba, 0.6));
       const light = new THREE.DirectionalLight(0xffffff, 0.55); light.position.set(4,6,5); scene.add(light);
       const fill = new THREE.DirectionalLight(0xffffff, 0.25); fill.position.set(-4,-2,-3); scene.add(fill);
       controls = new THREE.OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
-      const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2, 1), new THREE.MeshStandardMaterial({color:0x4caf50, metalness:.5, roughness:.3})); scene.add(mesh); currentModel = mesh;
+      const mesh = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(1.15, 1),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.25, roughness: 0.22 })
+      );
+      scene.add(mesh); currentModel = mesh;
       (function animate(){ requestAnimationFrame(animate); controls.update(); if (currentModel === mesh) mesh.rotation.y += .005; renderer.render(scene,camera); })();
     }
+
     function disposeObject(obj) { obj.traverse?.(node => { if (node.isMesh) { node.geometry?.dispose(); const mats = Array.isArray(node.material) ? node.material : [node.material]; mats.forEach(m => { m?.map?.dispose(); m?.dispose(); }); } }); }
     function invalidateResults() {
       generationVersion++;
@@ -79,10 +1529,12 @@
     }
     function normalizeMaterial(obj) { obj.traverse?.(node => { if (node.isMesh && node.material) { const mats = Array.isArray(node.material) ? node.material : [node.material]; mats.forEach(m => { m.roughness = 0.85; m.metalness = 0.05; if (!m.map) { m.vertexColors = false; m.color.set(0xd5d9de); } m.needsUpdate = true; }); } }); }
     function loadModel(url, stlUrl, version = generationVersion) {
-      const isObj = /\.obj(?:\?|$)/i.test(url); const loader = isObj ? new THREE.OBJLoader() : new THREE.GLTFLoader(); loader.load(url, loaded => { if (version !== generationVersion) { disposeObject(isObj ? loaded : loaded.scene); return; } if (currentModel) { scene.remove(currentModel); disposeObject(currentModel); } currentModel = isObj ? loaded : loaded.scene;
+      const modelFetchUrl = resolveAssetUrl(url);
+      const stlFetchUrl = resolveAssetUrl(stlUrl);
+      const isObj = /\.obj(?:\?|$)/i.test(url); const loader = isObj ? new THREE.OBJLoader() : new THREE.GLTFLoader(); loader.load(modelFetchUrl, loaded => { if (version !== generationVersion) { disposeObject(isObj ? loaded : loaded.scene); return; } if (currentModel) { scene.remove(currentModel); disposeObject(currentModel); } currentModel = isObj ? loaded : loaded.scene;
         normalizeMaterial(currentModel);
         const box = new THREE.Box3().setFromObject(currentModel), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3()); const max = Math.max(size.x,size.y,size.z) || 1;
-        currentModel.position.sub(center); currentModel.scale.setScalar(2.4 / max); scene.add(currentModel); $('download-model').href = url; $('download-model').classList.remove('hidden'); if (stlUrl) { $('download-stl').href = stlUrl; $('download-stl').classList.remove('hidden'); } setLoading('model-loading', false); setStatus('3D 模型生成并加载完成');
+        currentModel.position.sub(center); currentModel.scale.setScalar(2.4 / max); scene.add(currentModel); $('download-model').href = modelFetchUrl; $('download-model').classList.remove('hidden'); if (stlFetchUrl) { $('download-stl').href = stlFetchUrl; $('download-stl').classList.remove('hidden'); } setLoading('model-loading', false); setStatus('3D 模型生成并加载完成');
       }, undefined, err => { if (version !== generationVersion) return; setLoading('model-loading', false); setStatus(`模型加载失败：${err.message || err}`); });
     }
     async function generateImage() {
@@ -97,7 +1549,7 @@
         const img = $('generated-image');
         img.onload = () => { if (version !== generationVersion) return; generatedImageUrl = data.url; userPrompt = prompt; img.classList.remove('hidden'); setLoading('image-loading', false); $('generate-3d-btn').classList.remove('hidden'); setStatus(`图片生成完成（主体：${data.english_subject || subject}），可以继续生成 3D 模型`); };
         img.onerror = () => { if (version !== generationVersion) return; setLoading('image-loading', false); setStatus('图片地址无法加载，请重新生成'); };
-        img.src = data.url;
+        img.src = resolveAssetUrl(data.url);
       } catch (e) { if (version !== generationVersion) return; setLoading('image-loading', false); setStatus(e.message.startsWith('图片生成失败') ? e.message : `图片生成失败：${e.message}`); }
       finally { if (version === generationVersion) $('generate-btn').disabled = false; }
     }
@@ -107,10 +1559,19 @@
       $('generate-3d-btn').disabled = true; setLoading('model-loading', true); setStatus('正在本地生成 3D 模型…');
       try { const res = await fetch(`${API_BASE}/api/generate-3d`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:userPrompt,image_url:generatedImageUrl})}); const data = await res.json(); if (version !== generationVersion) return; if (!res.ok) throw new Error(data.error || '请求失败'); loadModel(data.model_url, data.stl_url, version); } catch (e) { if (version !== generationVersion) return; setLoading('model-loading', false); setStatus(`3D 生成失败：${e.message}`); } finally { if (version === generationVersion) $('generate-3d-btn').disabled = false; }
     }
+    $('start-backend-btn').addEventListener('click', startBackend);
     $('generate-btn').addEventListener('click', generateImage); $('generate-3d-btn').addEventListener('click', generate3D); ['subject-input', 'adjective-input'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') generateImage(); }));
     ['subject-input', 'adjective-input'].forEach(id => $(id).addEventListener('input', () => { invalidateResults(); setStatus('输入已修改，请生成新图片'); }));
     addEventListener('resize', () => { if (!renderer) return; const c=$('model-canvas'); camera.aspect=c.clientWidth/c.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(c.clientWidth,c.clientHeight,false); });
-    addEventListener('load', initScene);
+    addEventListener('load', () => {
+      initSpecularGlass();
+      checkBackendHealth();
+      try {
+        initScene();
+      } catch (err) {
+        console.warn('3D WebGL 场景初始化失败:', err);
+      }
+    });
   </script>
 </body>
 </html>
